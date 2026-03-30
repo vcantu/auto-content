@@ -1,0 +1,34 @@
+site: ratradar.com
+
+# Target keyword for this run — override via CLI: --keyword "..."
+keyword: "restaurant health inspections chicago"
+
+# How many top-ranking pages to scrape and embed as competitors
+top_pages_count: 10
+
+# How many content variants to generate per round
+variants_per_round: 3
+
+# Max optimization rounds
+max_rounds: 20
+
+# Optional: voice sample file (text file with Viviano's writing samples)
+voice_sample_file: voice_samples.txt
+voice_score_enabled: false
+
+# Score weights (must sum to 1.0)
+weights:
+  keyword_proximity: 0.40    # How well does the content target the keyword
+  differentiation:   0.35    # How different from the top 10 competing pages
+  human_score:       0.25    # 1 - AI detection probability
+
+# Content parameters
+content:
+  min_words: 600
+  max_words: 1200
+  format: "blog_post"        # blog_post | page | snippet
+
+# Output
+results_dir: results
+runs_dir: runs
+learnings_file: learnings.md
