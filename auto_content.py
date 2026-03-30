@@ -100,6 +100,10 @@ def run(keyword: str, config: dict, max_rounds: int, variants_per_round: int):
     best_composite = 0.0
     best_scores = {}
     history = []
+    all_variants = []  # full history of every variant ever generated
+
+    # Aggregate history file path (append across runs)
+    history_file = results_dir / "history.json"
 
     print(f"\n🔄 Starting optimization loop ({max_rounds} rounds)...\n")
 
@@ -137,18 +141,43 @@ def run(keyword: str, config: dict, max_rounds: int, variants_per_round: int):
         best_this_round = scored[0]
         composite_this_round = best_this_round["scores"]["composite"]
 
-        # Save all variants for this round
+        # Save all variant full content to the run directory
+        for vi, sv in enumerate(scored):
+            (run_dir / f"variant-{vi+1:02d}.md").write_text(sv["content"])
+
+        # Save round summary (full content included)
         round_data = {
             "round": round_num,
             "keyword": keyword,
+            "timestamp": datetime.now().isoformat(),
             "variants": [
-                {"scores": s["scores"], "content_preview": s["content"][:200]}
-                for s in scored
+                {
+                    "rank": vi + 1,
+                    "scores": sv["scores"],
+                    "word_count": len(sv["content"].split()),
+                    "content_file": f"variant-{vi+1:02d}.md",
+                    "content_preview": sv["content"][:300],
+                }
+                for vi, sv in enumerate(scored)
             ],
             "best_composite": composite_this_round,
+            "is_new_best": composite_this_round > best_composite,
         }
         (run_dir / "round.json").write_text(json.dumps(round_data, indent=2))
-        (run_dir / "best_variant.md").write_text(best_this_round["content"])
+
+        # Track every variant in the session-level aggregate
+        for vi, sv in enumerate(scored):
+            all_variants.append({
+                "round": round_num,
+                "variant": vi + 1,
+                "timestamp": datetime.now().isoformat(),
+                "scores": sv["scores"],
+                "word_count": len(sv["content"].split()),
+                "is_round_best": vi == 0,
+                "is_session_best": False,  # updated below
+                "content_preview": sv["content"][:300],
+                "content": sv["content"],
+            })
 
         # Check if it's the best overall
         if composite_this_round > best_composite:
@@ -158,7 +187,10 @@ def run(keyword: str, config: dict, max_rounds: int, variants_per_round: int):
             best_scores = best_this_round["scores"]
             print(f"\n  ✅ NEW BEST: composite={best_composite:.1f} (+{delta:.1f})")
 
-            # Save best content so far
+            # Mark this variant as session best in all_variants
+            all_variants[-len(scored)]["is_session_best"] = True
+
+            # Save best content and scores
             (results_dir / "best.md").write_text(best_content)
             (results_dir / "best_scores.json").write_text(json.dumps(best_scores, indent=2))
 
@@ -176,6 +208,30 @@ def run(keyword: str, config: dict, max_rounds: int, variants_per_round: int):
                 "scores": best_this_round["scores"],
                 "angle": best_this_round["content"][:100].replace("\n", " "),
             })
+
+        # Persist full history after every round (safe to interrupt)
+        session_history = {
+            "keyword": keyword,
+            "started": history[0].get("timestamp", datetime.now().isoformat()) if history else datetime.now().isoformat(),
+            "updated": datetime.now().isoformat(),
+            "rounds_completed": round_num,
+            "max_rounds": max_rounds,
+            "best_composite": best_composite,
+            "best_scores": best_scores,
+            "weights": weights,
+            "competitors": [{"url": p["url"], "summary": competitor_summaries[i] if i < len(competitor_summaries) else ""} for i, p in enumerate(pages)],
+            "round_history": history,
+            "all_variants": [{k: v for k, v in av.items() if k != "content"} for av in all_variants],
+        }
+        history_file.write_text(json.dumps(session_history, indent=2))
+
+        # Save full content separately indexed by round+variant
+        variants_dir = results_dir / "variants"
+        variants_dir.mkdir(exist_ok=True)
+        for av in all_variants:
+            fname = f"r{av['round']:03d}-v{av['variant']:02d}.md"
+            if not (variants_dir / fname).exists():
+                (variants_dir / fname).write_text(av["content"])
 
     # Final summary
     print(f"\n{'='*60}")

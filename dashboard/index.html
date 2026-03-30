@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AutoContent Dashboard</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f1117; color: #e2e8f0; min-height: 100vh; }
+  .header { padding: 24px 32px; border-bottom: 1px solid #1e2535; display: flex; align-items: center; gap: 12px; }
+  .header h1 { font-size: 18px; font-weight: 600; }
+  .header .tag { font-size: 12px; background: #1e2535; padding: 3px 10px; border-radius: 99px; color: #64748b; }
+  .main { padding: 24px 32px; }
+  .load-bar { display: flex; gap: 12px; align-items: center; margin-bottom: 24px; }
+  .load-bar input { flex: 1; background: #1e2535; border: 1px solid #2d3748; color: #e2e8f0; padding: 8px 12px; border-radius: 6px; font-size: 13px; }
+  .load-bar button { background: #3b82f6; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .load-bar button:hover { background: #2563eb; }
+  .keyword-title { font-size: 13px; color: #64748b; margin-bottom: 20px; }
+  .keyword-title strong { color: #94a3b8; }
+  .stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 28px; }
+  .stat-card { background: #1e2535; border-radius: 8px; padding: 16px; }
+  .stat-card .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; margin-bottom: 6px; }
+  .stat-card .value { font-size: 24px; font-weight: 700; }
+  .stat-card .value.green { color: #4ade80; }
+  .stat-card .value.blue { color: #60a5fa; }
+  .stat-card .value.yellow { color: #fbbf24; }
+  .stat-card .value.purple { color: #c084fc; }
+  .section-title { font-size: 13px; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 12px; }
+  .chart-wrap { background: #1e2535; border-radius: 8px; padding: 20px; margin-bottom: 24px; position: relative; overflow: hidden; }
+  canvas { width: 100% !important; }
+  .table-wrap { background: #1e2535; border-radius: 8px; overflow: hidden; margin-bottom: 24px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { padding: 10px 14px; text-align: left; color: #64748b; font-weight: 500; border-bottom: 1px solid #2d3748; }
+  td { padding: 10px 14px; border-bottom: 1px solid #1a2130; vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: #242f42; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 500; }
+  .badge.win { background: #14532d; color: #4ade80; }
+  .badge.no_improvement { background: #1e2535; color: #64748b; }
+  .badge.best { background: #1d4ed8; color: #93c5fd; }
+  .score-pill { display: inline-block; background: #0f1117; border-radius: 4px; padding: 2px 6px; font-family: monospace; font-size: 11px; }
+  .score-kw { color: #60a5fa; }
+  .score-diff { color: #f59e0b; }
+  .score-human { color: #4ade80; }
+  .score-comp { color: #c084fc; font-weight: 700; }
+  .preview { color: #94a3b8; font-style: italic; line-height: 1.5; max-width: 400px; font-size: 11px; }
+  .content-panel { background: #1e2535; border-radius: 8px; padding: 20px; margin-bottom: 24px; display: none; }
+  .content-panel h3 { font-size: 13px; color: #94a3b8; margin-bottom: 12px; }
+  .content-panel pre { white-space: pre-wrap; font-family: inherit; font-size: 13px; line-height: 1.7; color: #cbd5e1; }
+  .no-data { text-align: center; padding: 60px; color: #475569; }
+  .no-data p { margin-top: 8px; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>AutoContent</h1>
+  <span class="tag">SEO content optimizer</span>
+</div>
+<div class="main">
+  <div class="load-bar">
+    <input type="text" id="history-path" placeholder="Path to history.json (e.g. ../results/chicago_.../history.json)" />
+    <button onclick="loadFromPath()">Load</button>
+    <button onclick="document.getElementById('file-input').click()">Open file</button>
+    <input type="file" id="file-input" accept=".json" style="display:none" onchange="loadFromFile(event)" />
+  </div>
+
+  <div id="content" class="no-data">
+    <div style="font-size:32px">📄</div>
+    <p>Load a history.json file to see results</p>
+    <p style="margin-top:4px; font-size:11px; color:#334155">Generated at: results/&lt;keyword&gt;/history.json</p>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<script>
+let chartInstance = null;
+
+function loadFromFile(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = evt => render(JSON.parse(evt.target.result));
+  reader.readAsText(file);
+}
+
+async function loadFromPath() {
+  const path = document.getElementById('history-path').value.trim();
+  if (!path) return;
+  try {
+    const r = await fetch(path);
+    render(await r.json());
+  } catch(e) {
+    alert('Could not load: ' + e.message);
+  }
+}
+
+function render(data) {
+  const totalVariants = data.all_variants ? data.all_variants.length : 0;
+  const wins = data.round_history ? data.round_history.filter(r => r.result === 'win').length : 0;
+  const best = data.best_composite || 0;
+  const rounds = data.rounds_completed || 0;
+
+  document.getElementById('content').style.display = 'block';
+  document.getElementById('content').innerHTML = `
+    <div class="keyword-title">Keyword: <strong>"${data.keyword}"</strong> &nbsp;·&nbsp; ${rounds}/${data.max_rounds} rounds &nbsp;·&nbsp; ${totalVariants} total variants</div>
+
+    <div class="stats-row">
+      <div class="stat-card">
+        <div class="label">Best Composite</div>
+        <div class="value purple">${best.toFixed(1)}</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">KW Proximity</div>
+        <div class="value blue">${(data.best_scores?.keyword_proximity || 0).toFixed(1)}</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Differentiation</div>
+        <div class="value yellow">${(data.best_scores?.differentiation || 0).toFixed(1)}</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Human Score</div>
+        <div class="value green">${(data.best_scores?.human_score || 0).toFixed(1)}</div>
+      </div>
+    </div>
+
+    <div class="section-title">Score progression</div>
+    <div class="chart-wrap">
+      <canvas id="chart" height="100"></canvas>
+    </div>
+
+    <div class="section-title">All variants (${totalVariants})</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Round · Variant</th>
+            <th>Composite</th>
+            <th>KW</th>
+            <th>Diff</th>
+            <th>Human</th>
+            <th>Words</th>
+            <th>Status</th>
+            <th>Preview</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${(data.all_variants || []).map(v => `
+            <tr>
+              <td style="font-family:monospace">R${String(v.round).padStart(2,'0')}·V${String(v.variant).padStart(2,'0')}</td>
+              <td><span class="score-pill score-comp">${v.scores.composite.toFixed(1)}</span></td>
+              <td><span class="score-pill score-kw">${v.scores.keyword_proximity.toFixed(1)}</span></td>
+              <td><span class="score-pill score-diff">${v.scores.differentiation.toFixed(1)}</span></td>
+              <td><span class="score-pill score-human">${v.scores.human_score.toFixed(1)}</span></td>
+              <td>${v.word_count}</td>
+              <td>
+                ${v.is_session_best ? '<span class="badge best">★ best</span>' : ''}
+                ${v.is_round_best && !v.is_session_best ? '<span class="badge win">round best</span>' : ''}
+                ${!v.is_round_best ? '<span class="badge no_improvement">–</span>' : ''}
+              </td>
+              <td class="preview">${v.content_preview ? v.content_preview.slice(0,120) + '…' : ''}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="section-title">Competitors scraped</div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>#</th><th>URL</th><th>Angle</th></tr></thead>
+        <tbody>
+          ${(data.competitors || []).map((c,i) => `
+            <tr>
+              <td>${i+1}</td>
+              <td style="font-size:11px; color:#64748b; max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">${c.url}</td>
+              <td class="preview">${c.summary || ''}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  // Score progression chart
+  const rounds_data = data.all_variants || [];
+  const labels = rounds_data.map(v => `R${v.round}·V${v.variant}`);
+  const composites = rounds_data.map(v => v.scores.composite);
+  const kws = rounds_data.map(v => v.scores.keyword_proximity);
+  const diffs = rounds_data.map(v => v.scores.differentiation);
+
+  if (chartInstance) chartInstance.destroy();
+  const ctx = document.getElementById('chart').getContext('2d');
+  chartInstance = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label: 'Composite', data: composites, borderColor: '#c084fc', backgroundColor: 'rgba(192,132,252,0.1)', fill: true, tension: 0.3, pointRadius: 3 },
+        { label: 'KW Proximity', data: kws, borderColor: '#60a5fa', tension: 0.3, pointRadius: 2 },
+        { label: 'Differentiation', data: diffs, borderColor: '#fbbf24', tension: 0.3, pointRadius: 2 },
+      ]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { labels: { color: '#94a3b8', font: { size: 11 } } } },
+      scales: {
+        x: { ticks: { color: '#475569', font: { size: 10 }, maxRotation: 45 }, grid: { color: '#1e2535' } },
+        y: { min: 0, max: 100, ticks: { color: '#475569', font: { size: 11 } }, grid: { color: '#1e2535' } }
+      }
+    }
+  });
+}
+</script>
+</body>
+</html>
