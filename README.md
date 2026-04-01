@@ -18,6 +18,8 @@ SEO content optimization loop. Like AutoLighthouse but for content — iterative
 
 ## Quick start
 
+### Run the optimization loop
+
 ```bash
 cd ~/Documents/repos/auto-content
 source .env && export OPENAI_API_KEY ANTHROPIC_API_KEY
@@ -27,6 +29,73 @@ python auto_content.py --keyword "nyc rat violation restaurants" --rounds 15 --v
 
 # Fast smoke test
 python auto_content.py --keyword "restaurant health inspection boston" --rounds 2 --variants 1
+```
+
+### Score content with CLI
+
+```bash
+# Score a local markdown file
+python cli.py score /path/to/content.md --keyword "restaurant health inspections"
+
+# Score a URL
+python cli.py score https://example.com/article --keyword "rat violations"
+
+# Save results to JSON file
+python cli.py score content.md --keyword "topic" -o results.json
+
+# Customize number of competitors
+python cli.py score content.md --keyword "topic" --competitors 20
+```
+
+The CLI output includes:
+- **Composite score** — overall quality (0–100)
+- **Keyword proximity** — semantic match to keyword (0–100)
+- **Differentiation** — uniqueness vs competitors (0–100)
+- **Human score** — natural language quality (0–100)
+- **Recommendations** — actionable feedback for improvement
+
+## CLI Usage
+
+The `cli.py` tool scores any piece of content (URL or markdown file) against a keyword and competitor pages.
+
+**Syntax:**
+```bash
+python cli.py score <url-or-file> --keyword "<keyword>" [--competitors N] [--output file.json]
+```
+
+**Arguments:**
+- `<url-or-file>` — HTTP(S) URL or path to local markdown file
+- `--keyword` — Target keyword to score against (required)
+- `--competitors` — Number of competitor pages to fetch (default: 10)
+- `--output` / `-o` — Write JSON results to file instead of stdout
+
+**Example:**
+```bash
+# Score a Rats discovery page
+python cli.py score https://ratradar.com/city/boston/restaurants --keyword "restaurant health violations boston" --competitors 10
+
+# Score a local file and save results
+python cli.py score best.md --keyword "nyc rat violations" -o score_results.json
+```
+
+**Output:**
+```json
+{
+  "metadata": {
+    "source": "URL: ratradar.com",
+    "keyword": "restaurant health violations boston",
+    "content_length": 8234
+  },
+  "scores": {
+    "composite": 82.5,
+    "keyword_proximity": 85.2,
+    "differentiation": 78.3,
+    "human_score": 86.1
+  },
+  "recommendations": [
+    "✅ Excellent content — ready to publish"
+  ]
+}
 ```
 
 ## Output structure
